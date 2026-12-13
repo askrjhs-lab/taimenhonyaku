@@ -375,12 +375,28 @@
               if (avail === "unavailable") { markTranslatorUnavailable(src, tgt); return null; }
               return await Translator.create({ sourceLanguage: src, targetLanguage: tgt });
             } catch (e) {
-              markTranslatorUnavailable(src, tgt);
+              // 言語パックのダウンロードにはユーザー操作が必要なことがある。
+              // 失敗を固定せず、次回（ボタン操作時など）に再試行できるよう
+              // キャッシュから外す。利用不可と決めつけない。
+              delete translatorCache[key];
               return null;
             }
           })();
           translatorCache[key] = p;
+          // null で終わったらキャッシュに残さない（外国語→日本語が
+          // 初回の失敗で永久に翻訳されなくなる問題への対策）
+          p.then(function (tr) { if (!tr) delete translatorCache[key]; });
           return p;
+        }
+
+        // ボタン操作（ユーザー操作）のタイミングで、両方向の翻訳器を
+        // 先に用意する。言語パックのダウンロードはこのタイミングでないと
+        // 始まらないことがあるため。
+        function warmUpTranslators() {
+          if (!("Translator" in window)) return;
+          var p = currentPair();
+          getTranslator(p[0], p[1]);
+          getTranslator(p[1], p[0]);
         }
 
         async function translateText(text, src, tgt) {
@@ -548,6 +564,7 @@
 
         /* ---------- 操作 ---------- */
         micBtn.addEventListener("click", function () {
+          warmUpTranslators();
           if (listening) {
             continuous = false;
             stopCurrent();
@@ -557,6 +574,7 @@
         });
 
         continuousBtn.addEventListener("click", function () {
+          warmUpTranslators();
           if (continuous) {
             continuous = false;
             stopCurrent();
