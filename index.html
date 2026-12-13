@@ -1,0 +1,598 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light" />
+    <link rel="icon" href="data:," />
+    <title>対面翻訳</title>
+    <style>
+      :root {
+        --blue: #0b63c4;
+        --blue-dark: #084e9c;
+        --blue-soft: #e8f2fc;
+        --ink: #1b1b1f;
+        --sub: #5c6672;
+        --line: #d7e3f0;
+        --bar-bg: #f2f7fc;
+      }
+      * { box-sizing: border-box; }
+      html, body { height: 100%; }
+      body {
+        margin: 0;
+        font-family: "Segoe UI", "Hiragino Kaku Gothic ProN", "Hiragino Sans",
+          "Noto Sans JP", "Yu Gothic UI", Meiryo, system-ui, sans-serif;
+        color: var(--ink);
+        background: #fff;
+        overflow: hidden;
+      }
+      #app {
+        display: flex;
+        flex-direction: column;
+        height: 100dvh;
+        width: 100%;
+        max-width: 900px;
+        margin: 0 auto;
+      }
+
+      /* ---------- 上部バー ---------- */
+      #topBar {
+        flex: 0 0 auto;
+        background: var(--bar-bg);
+        border-bottom: 1px solid var(--line);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-wrap: wrap;
+        gap: 10px 14px;
+        padding: 10px 14px;
+        z-index: 2;
+      }
+      #pairSelect {
+        font-size: 15px;
+        color: var(--ink);
+        background: #fff;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 8px 6px;
+        max-width: 240px;
+        cursor: pointer;
+      }
+      #pairSelect:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+      #transNotice {
+        display: none;
+        font-size: 12px;
+        color: #9c2b2e;
+        line-height: 1.4;
+      }
+      #transNotice.show { display: block; }
+      #clearBtn {
+        font-size: 13px;
+        color: var(--sub);
+        background: none;
+        border: none;
+        padding: 10px 8px;
+        min-height: 36px;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      #clearBtn:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+
+      /* ---------- 会話履歴（チャット形式） ---------- */
+      #history {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        padding: 18px 18px 8px;
+        -webkit-overflow-scrolling: touch;
+        transition: background 0.2s ease, box-shadow 0.2s ease;
+      }
+      #history.listening {
+        background: var(--blue-soft);
+        box-shadow: inset 0 0 0 5px var(--blue);
+      }
+      .entry {
+        background: #eef1f5;
+        border-radius: 16px;
+        padding: 12px 16px 14px;
+        line-height: 1.45;
+        overflow-wrap: anywhere;
+      }
+      .entry .lang-label {
+        display: block;
+        font-size: 13px;
+        font-weight: 700;
+        color: var(--sub);
+        margin-bottom: 4px;
+      }
+      .entry .orig-text {
+        display: block;
+        font-size: 24px;
+      }
+      .entry .trans-text {
+        display: block;
+        margin-top: 8px;
+        font-size: 24px;
+        color: var(--blue-dark);
+      }
+
+      /* ---------- 下部（マイクまわり） ---------- */
+      #bottomBar {
+        flex: 0 0 auto;
+        border-top: 1px solid var(--line);
+        background: #fff;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
+        padding: 12px 18px calc(14px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+      }
+      #interim {
+        min-height: 1.5em;
+        font-size: clamp(20px, 2.6vw, 30px);
+        line-height: 1.4;
+        text-align: center;
+        color: var(--sub);
+        overflow-wrap: anywhere;
+        width: 100%;
+      }
+      .controls {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 22px;
+      }
+      #micBtn {
+        width: 104px;
+        height: 104px;
+        border-radius: 50%;
+        border: none;
+        background: var(--blue);
+        color: #fff;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 4px 14px rgba(11, 99, 196, 0.35);
+        -webkit-tap-highlight-color: transparent;
+      }
+      #micBtn svg { width: 48px; height: 48px; fill: currentColor; }
+      #micBtn:active { background: var(--blue-dark); }
+      #micBtn:focus-visible { outline: 3px solid var(--blue-dark); outline-offset: 3px; }
+      #micBtn.active { background: #d13438; box-shadow: 0 0 0 0 rgba(209, 52, 56, 0.45); animation: pulse 1.4s ease-out infinite; }
+      @keyframes pulse {
+        0% { box-shadow: 0 0 0 0 rgba(209, 52, 56, 0.45); }
+        100% { box-shadow: 0 0 0 22px rgba(209, 52, 56, 0); }
+      }
+      #continuousBtn {
+        font-size: 19px;
+        font-weight: 700;
+        color: var(--blue-dark);
+        background: #fff;
+        border: 2px solid var(--blue);
+        border-radius: 999px;
+        padding: 12px 22px;
+        min-height: 52px;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      #continuousBtn.on { background: var(--blue); color: #fff; }
+      #continuousBtn:focus-visible { outline: 3px solid var(--blue-dark); outline-offset: 2px; }
+      @media (prefers-reduced-motion: reduce) {
+        #micBtn.active { animation: none; }
+        #history { transition: none; }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <!-- 上部：言語ペアと履歴消去 -->
+      <div id="topBar">
+        <select id="pairSelect" aria-label="言語のペア">
+          <option value="0">日本語 × 英語</option>
+          <option value="1">日本語 × 中国語（簡体字）</option>
+          <option value="2">日本語 × 韓国語</option>
+          <option value="3">日本語 × ポルトガル語</option>
+          <option value="4">日本語 × スペイン語</option>
+          <option value="5">日本語 × ベトナム語</option>
+          <option value="6">日本語 × タガログ語</option>
+          <option value="7">日本語 × ネパール語</option>
+        </select>
+        <span id="transNotice" role="status">この環境では翻訳機能が使えません</span>
+        <button id="clearBtn" type="button">履歴を消す</button>
+      </div>
+
+      <!-- 中央：会話履歴 -->
+      <div id="history" aria-label="会話履歴"></div>
+
+      <!-- 下部：マイクと連続会話 -->
+      <div id="bottomBar">
+        <div id="interim" aria-live="polite"></div>
+        <div class="controls">
+          <button id="micBtn" type="button" aria-label="マイク" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-5a3.5 3.5 0 1 0-7 0v5A3.5 3.5 0 0 0 12 15zm7-3.5a7 7 0 0 1-6 6.92V21h3a1 1 0 1 1 0 2H8a1 1 0 1 1 0-2h3v-2.58A7 7 0 0 1 5 11.5a1 1 0 1 1 2 0A5 5 0 0 0 12 16.5a5 5 0 0 0 5-5 1 1 0 1 1 2 0z"/></svg>
+          </button>
+          <button id="continuousBtn" type="button" aria-pressed="false">連続会話</button>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      (function () {
+        "use strict";
+
+        var historyBox = document.getElementById("history");
+        var interimEl = document.getElementById("interim");
+        var micBtn = document.getElementById("micBtn");
+        var continuousBtn = document.getElementById("continuousBtn");
+        var pairSelect = document.getElementById("pairSelect");
+        var clearBtn = document.getElementById("clearBtn");
+        var transNotice = document.getElementById("transNotice");
+
+        var entries = []; // {text, lang, trans:{lang:text}, pending:{}}
+        var rec = null;
+        var sessionSeq = 0;
+        var listening = false;
+        var continuous = false;
+        var stopRequested = false;
+        var restartTimer = null;
+
+        /* ---------- 言語ペアと自動判別 ---------- */
+        // 認識はブラウザの音声認識、翻訳はChrome内蔵Translator APIが担う。
+        // このファイルが持つのは言語コードの一覧だけで、増えても重くならない。
+        var LANGS = {
+          ja: { recog: "ja-JP", label: "日本語" },
+          en: { recog: "en-US", label: "English" },
+          zh: { recog: "zh-CN", label: "中文" },
+          ko: { recog: "ko-KR", label: "한국어" },
+          pt: { recog: "pt-BR", label: "Português" },
+          es: { recog: "es-ES", label: "Español" },
+          vi: { recog: "vi-VN", label: "Tiếng Việt" },
+          tl: { recog: "tl-PH", label: "Tagalog" },
+          ne: { recog: "ne-NP", label: "नेपाली" }
+        };
+        // 翻訳（Translator API）の言語コードは上記のキー（ja/en/zh/ko/pt/es/vi/tl/ne）をそのまま使う
+        var PAIRS = [
+          ["ja", "en"], ["ja", "zh"], ["ja", "ko"], ["ja", "pt"],
+          ["ja", "es"], ["ja", "vi"], ["ja", "tl"], ["ja", "ne"]
+        ];
+        var pairIndex = 0;
+        try {
+          var savedPair = parseInt(localStorage.getItem("taimenPair") || "0", 10);
+          if (savedPair >= 0 && savedPair < PAIRS.length) pairIndex = savedPair;
+        } catch (e) {}
+        function currentPair() { return PAIRS[pairIndex]; }
+
+        // 自動判別：現在の推定言語（初期値＝ペアの1つ目）。次回の聞き取り言語になる。
+        // 会話は交互に話す前提で、発話が確定するたびに次回推定を切り替える
+        // （judgeUtterance 参照）。
+        var assumedLang = currentPair()[0];
+        var lastEntryLang = null; // 直前の発話の判定言語
+
+        function otherLang(code) {
+          var p = currentPair();
+          return code === p[0] ? p[1] : p[0];
+        }
+        function recogLang(code) { return LANGS[code].recog; }
+
+        // 相手言語（英語などラテン文字の言語）で聞き取っているときに日本語を話すと、
+        // 認識結果はローマ字風の文字化けになる。それを日本語発話として拾うための
+        // 簡易ヒューリスティック：ローマ字らしい単語の並びかどうかを見る。
+        var ROMAJI_WORDS = {
+          desu: 1, masu: 1, kudasai: 1, arigato: 1, arigatou: 1, sumimasen: 1,
+          konnichiwa: 1, konbanwa: 1, ohayo: 1, ohayou: 1, sayonara: 1, sensei: 1,
+          watashi: 1, gozaimasu: 1, onegaishimasu: 1, yoroshiku: 1, daijoubu: 1,
+          daijobu: 1, ganbatte: 1, itadakimasu: 1, shimasu: 1, arimasu: 1, imasu: 1,
+          deshita: 1, mashita: 1, chotto: 1, matte: 1, wakarimasu: 1, wakarimasen: 1,
+          kodomo: 1, gakko: 1, gakkou: 1, ashita: 1, kinou: 1, kyou: 1
+        };
+        // ローマ字の音節構造（子音＋母音の繰り返し、末尾の「ん」など）に合う単語か
+        var ROMAJI_FORM = /^([kgsztdnhbpmrywj]?[aiueo]|n(?![aiueo])|tsu|chi|shi|ji|cha|chu|cho|sha|shu|sho|ja|ju|jo|kya|kyu|kyo|gya|gyu|gyo|nya|nyu|nyo|hya|hyu|hyo|bya|byu|byo|pya|pyu|pyo|mya|myu|myo|rya|ryu|ryo|fa|fi|fe|fo)+$/;
+        function looksLikeRomaji(text) {
+          // アクセント付きラテン文字があれば相手言語（スペイン語・ポルトガル語・
+          // ベトナム語など）の発話とみなし、ローマ字扱いしない
+          if (/[À-ɏ]/.test(text)) return false;
+          var words = text.toLowerCase().match(/[a-z]+/g) || [];
+          if (!words.length) return false;
+          var vowelEnd = 0, romajiForm = 0, i;
+          for (i = 0; i < words.length; i++) {
+            if (ROMAJI_WORDS[words[i]]) return true;
+            if (/[aiueo]$/.test(words[i])) vowelEnd++;
+            if (ROMAJI_FORM.test(words[i])) romajiForm++;
+          }
+          if (words.length === 1) {
+            return words[0].length >= 5 && romajiForm === 1 && vowelEnd === 1;
+          }
+          // 日本語はほぼ全ての単語が母音で終わり、音節構造もローマ字型になる
+          return vowelEnd / words.length >= 0.8 && romajiForm / words.length >= 0.7;
+        }
+
+        // 文字種による言語判定（ペア内の2言語の見分けに限定）。
+        // recogUsed はその発話を聞き取った認識言語。判定材料が無ければ null。
+        // ・ハングルがあれば韓国語、デーヴァナーガリーがあればネパール語
+        // ・ひらがな・カタカナがあれば日本語
+        // ・日本語×中国語で漢字だけの文は中国語、それ以外のペアでは漢字があれば日本語
+        // ・ラテン文字だけの文は相手言語。ただし相手言語で聞いていたのに
+        //   ローマ字風の並びなら、日本語を話した文字化けとして日本語と判定する
+        function detectLang(text, recogUsed) {
+          var p = currentPair();
+          if (p.indexOf("ko") >= 0 && /[가-힯ᄀ-ᇿ]/.test(text)) return "ko";
+          if (p.indexOf("ne") >= 0 && /[ऀ-ॿ]/.test(text)) return "ne";
+          if (/[぀-ゟ゠-ヿ]/.test(text)) return "ja";
+          if (/[一-鿿]/.test(text)) return p[1] === "zh" ? "zh" : "ja";
+          if (/[a-zA-ZÀ-ɏ]/.test(text)) {
+            if (p[1] === "zh") return recogUsed; // 英字だけでは日中どちらとも言えない
+            if (recogUsed === p[1] && looksLikeRomaji(text)) return "ja";
+            return p[1];
+          }
+          return null;
+        }
+
+        // 発話の判定言語を決め、次回の推定言語（assumedLang）を更新する。
+        // ・判定が聞き取り言語と食い違うとき（相手言語で聞いていたのに日本語だった等）は、
+        //   実際に話された言語で次も聞く（推定の固定化を防ぐ）
+        // ・同じ言語の発話が続いているときは、その言語のまま聞く
+        // ・それ以外は交互に話す前提で、次はもう一方の言語で聞く
+        function judgeUtterance(text, recogUsed) {
+          var lang = detectLang(text, recogUsed);
+          if (lang === null) return recogUsed; // 判定材料なし：推定は変えない
+          if (lang !== recogUsed || lang === lastEntryLang) {
+            assumedLang = lang;
+          } else {
+            assumedLang = otherLang(lang);
+          }
+          lastEntryLang = lang;
+          return lang;
+        }
+
+        /* ---------- Translator API（端末内処理のみ） ---------- */
+        var translatorCache = {};
+        var translatorMissing = false; // Translator API自体が無い環境
+        var deadPairs = {}; // "src>tgt" → 利用不可と分かった翻訳方向
+
+        function updateTransNotice() {
+          var p = currentPair();
+          var dead = translatorMissing || deadPairs[p[0] + ">" + p[1]] || deadPairs[p[1] + ">" + p[0]];
+          transNotice.classList.toggle("show", !!dead);
+        }
+
+        function markTranslatorUnavailable(src, tgt) {
+          if (src && tgt) deadPairs[src + ">" + tgt] = true;
+          else translatorMissing = true;
+          updateTransNotice();
+        }
+
+        function getTranslator(src, tgt) {
+          var key = src + ">" + tgt;
+          if (translatorCache[key]) return translatorCache[key];
+          var p = (async function () {
+            if (!("Translator" in window)) { markTranslatorUnavailable(); return null; }
+            try {
+              var avail = await Translator.availability({ sourceLanguage: src, targetLanguage: tgt });
+              if (avail === "unavailable") { markTranslatorUnavailable(src, tgt); return null; }
+              return await Translator.create({ sourceLanguage: src, targetLanguage: tgt });
+            } catch (e) {
+              markTranslatorUnavailable(src, tgt);
+              return null;
+            }
+          })();
+          translatorCache[key] = p;
+          return p;
+        }
+
+        async function translateText(text, src, tgt) {
+          if (src === tgt) return text;
+          if (translatorMissing || deadPairs[src + ">" + tgt]) return null;
+          var tr = await getTranslator(src, tgt);
+          if (!tr) return null;
+          try { return await tr.translate(text); }
+          catch (e) { return null; }
+        }
+
+        // 現在のペアについて翻訳可否を確認（使えなければ通知を表示）
+        async function checkTranslator() {
+          if (!("Translator" in window)) { markTranslatorUnavailable(); return; }
+          var p = currentPair();
+          try {
+            var a = await Translator.availability({ sourceLanguage: p[0], targetLanguage: p[1] });
+            var b = await Translator.availability({ sourceLanguage: p[1], targetLanguage: p[0] });
+            if (a === "unavailable") deadPairs[p[0] + ">" + p[1]] = true;
+            if (b === "unavailable") deadPairs[p[1] + ">" + p[0]] = true;
+          } catch (e) { markTranslatorUnavailable(); }
+          updateTransNotice();
+        }
+        checkTranslator();
+
+        /* ---------- 履歴の描画（単一画面・チャット形式） ---------- */
+        // 各発話：原文（大きく）＋もう一方の言語への翻訳（下に色を変えて大きく）
+        // ＋どちらの言語で話したかの小さなラベル。
+        function ensureTranslation(entry) {
+          var targetLang = otherLang(entry.lang);
+          if (entry.trans[targetLang] !== undefined || entry.pending[targetLang]) return;
+          entry.pending[targetLang] = true;
+          translateText(entry.text, entry.lang, targetLang).then(function (result) {
+            entry.pending[targetLang] = false;
+            entry.trans[targetLang] = result; // null のときは原文のみ表示
+            renderAll();
+          });
+        }
+
+        function renderAll() {
+          historyBox.textContent = "";
+          entries.forEach(function (entry) {
+            var targetLang = otherLang(entry.lang);
+            ensureTranslation(entry);
+            var div = document.createElement("div");
+            div.className = "entry";
+            var label = document.createElement("span");
+            label.className = "lang-label";
+            label.textContent = LANGS[entry.lang].label;
+            div.appendChild(label);
+            var orig = document.createElement("span");
+            orig.className = "orig-text";
+            orig.textContent = entry.text;
+            div.appendChild(orig);
+            var t = entry.trans[targetLang];
+            if (t && t !== entry.text) {
+              var trans = document.createElement("span");
+              trans.className = "trans-text";
+              trans.textContent = t;
+              div.appendChild(trans);
+            }
+            historyBox.appendChild(div);
+          });
+          historyBox.scrollTop = historyBox.scrollHeight;
+        }
+
+        /* ---------- 音声認識 ---------- */
+        var SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+
+        function updateListeningUI() {
+          historyBox.classList.toggle("listening", listening);
+          micBtn.classList.toggle("active", listening);
+          micBtn.setAttribute("aria-pressed", listening ? "true" : "false");
+          continuousBtn.classList.toggle("on", continuous);
+          continuousBtn.setAttribute("aria-pressed", continuous ? "true" : "false");
+        }
+
+        function scheduleStart() {
+          clearTimeout(restartTimer);
+          restartTimer = setTimeout(function () { startListening(); }, 300);
+        }
+
+        function startListening() {
+          if (!SpeechRec) {
+            interimEl.textContent = "この環境では音声認識が使えません";
+            return;
+          }
+          if (rec) { // 既存セッションを破棄
+            sessionSeq++;
+            try { rec.abort(); } catch (e) {}
+            rec = null;
+          }
+          var seq = ++sessionSeq;
+          var r;
+          try { r = new SpeechRec(); } catch (e) { return; }
+          rec = r;
+          stopRequested = false;
+          var sessionLang = assumedLang; // この聞き取りで使う推定言語
+          r.lang = recogLang(sessionLang);
+          r.interimResults = true;
+          r.continuous = false;
+          r.maxAlternatives = 1;
+
+          r.onresult = function (ev) {
+            if (seq !== sessionSeq) return;
+            var interim = "";
+            for (var i = ev.resultIndex; i < ev.results.length; i++) {
+              var res = ev.results[i];
+              var txt = res[0].transcript;
+              if (res.isFinal) {
+                var finalText = txt.trim();
+                if (finalText) {
+                  interimEl.textContent = "";
+                  addEntry(finalText, sessionLang);
+                }
+              } else {
+                interim += txt;
+              }
+            }
+            if (interim) interimEl.textContent = interim;
+          };
+
+          r.onerror = function (ev) {
+            if (seq !== sessionSeq) return;
+            if (ev.error === "not-allowed" || ev.error === "service-not-allowed" || ev.error === "audio-capture") {
+              continuous = false;
+              stopRequested = true;
+              interimEl.textContent = "マイクが使えません";
+              updateListeningUI();
+            }
+          };
+
+          r.onend = function () {
+            if (seq !== sessionSeq) return;
+            rec = null;
+            listening = false;
+            updateListeningUI();
+            if (stopRequested) { stopRequested = false; return; }
+            if (continuous) {
+              // 連続会話：発話ごとに自動で聞き取りを続ける（言語は自動判定）
+              scheduleStart();
+            }
+          };
+
+          listening = true;
+          updateListeningUI();
+          try { r.start(); } catch (e) { listening = false; updateListeningUI(); }
+        }
+
+        function stopCurrent() {
+          clearTimeout(restartTimer);
+          if (rec) {
+            stopRequested = true;
+            try { rec.stop(); } catch (e) {}
+          }
+          listening = false;
+          updateListeningUI();
+        }
+
+        function addEntry(text, recogUsed) {
+          var lang = judgeUtterance(text, recogUsed); // 次回推定もここで更新される
+          entries.push({ text: text, lang: lang, trans: {}, pending: {} });
+          renderAll();
+        }
+
+        /* ---------- 操作 ---------- */
+        micBtn.addEventListener("click", function () {
+          if (listening) {
+            continuous = false;
+            stopCurrent();
+            return;
+          }
+          startListening();
+        });
+
+        continuousBtn.addEventListener("click", function () {
+          if (continuous) {
+            continuous = false;
+            stopCurrent();
+          } else {
+            continuous = true;
+            updateListeningUI();
+            if (!listening) startListening();
+          }
+        });
+
+        clearBtn.addEventListener("click", function () {
+          entries = [];
+          interimEl.textContent = "";
+          renderAll();
+        });
+
+        // ペア切替：選択を保存し、推定言語・履歴をリセットして新しいペアで始める
+        pairSelect.value = String(pairIndex);
+        pairSelect.addEventListener("change", function () {
+          var idx = parseInt(pairSelect.value, 10);
+          if (!(idx >= 0 && idx < PAIRS.length)) return;
+          pairIndex = idx;
+          try { localStorage.setItem("taimenPair", String(idx)); } catch (e) {}
+          assumedLang = currentPair()[0];
+          lastEntryLang = null;
+          continuous = false;
+          stopCurrent();
+          entries = [];
+          interimEl.textContent = "";
+          renderAll();
+          checkTranslator();
+        });
+
+        updateListeningUI();
+        renderAll();
+      })();
+    </script>
+  </body>
+</html>
