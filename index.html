@@ -339,11 +339,9 @@
         function judgeUtterance(text, recogUsed) {
           var lang = detectLang(text, recogUsed);
           if (lang === null) return recogUsed; // 判定材料なし：推定は変えない
-          if (lang !== recogUsed || lang === lastEntryLang) {
-            assumedLang = lang;
-          } else {
-            assumedLang = otherLang(lang);
-          }
+          // 順番で切り替えるのではなく、実際に話された言語で次も聞く。
+          // 相手が話し始めたら、聞き取り途中の判定（interim）で切り替える。
+          assumedLang = lang;
           lastEntryLang = lang;
           return lang;
         }
@@ -495,6 +493,7 @@
           rec = r;
           stopRequested = false;
           var sessionLang = assumedLang; // この聞き取りで使う推定言語
+          var switchedMidway = false;
           r.lang = recogLang(sessionLang);
           r.interimResults = true;
           r.continuous = false;
@@ -516,7 +515,21 @@
                 interim += txt;
               }
             }
-            if (interim) interimEl.textContent = interim;
+            if (interim) {
+              interimEl.textContent = interim;
+              // 聞き取り途中で「今の言語と違う」と分かったら、その場で
+              // もう一方の言語に切り替えて聞き直す（自動切り替え）。
+              var d = detectLang(interim, sessionLang);
+              if (d && d !== sessionLang && interim.trim().length >= 4 && !switchedMidway) {
+                switchedMidway = true;
+                assumedLang = d;
+                sessionSeq++;
+                try { r.abort(); } catch (e) {}
+                rec = null;
+                listening = false;
+                scheduleStart();
+              }
+            }
           };
 
           r.onerror = function (ev) {
